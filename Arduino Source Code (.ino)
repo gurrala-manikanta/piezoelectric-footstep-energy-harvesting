@@ -1,0 +1,135 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// Six piezo sensor inputs
+const byte piezoPins[6] = {
+  A0, A1, A2, A3, A4, A5
+};
+
+const float ADC_REFERENCE = 5.0;
+const int ADC_MAX = 1023;
+
+// Adjust this threshold after testing the actual hardware
+const int STEP_THRESHOLD = 120;
+
+// Prevent multiple counts from one footstep
+const unsigned long STEP_LOCKOUT = 300;
+
+unsigned long lastStepTime = 0;
+unsigned long stepCount = 0;
+
+
+// Read the highest signal from the six piezo sensors
+int readPeakSensor()
+{
+  int peakValue = 0;
+
+  for (byte i = 0; i < 6; i++)
+  {
+    int value = analogRead(piezoPins[i]);
+
+    if (value > peakValue)
+    {
+      peakValue = value;
+    }
+  }
+
+  return peakValue;
+}
+
+
+// Calculate average voltage from the six sensors
+float readAverageVoltage()
+{
+  long total = 0;
+
+  for (byte i = 0; i < 6; i++)
+  {
+    total += analogRead(piezoPins[i]);
+  }
+
+  float averageADC = total / 6.0;
+
+  return (averageADC * ADC_REFERENCE) / ADC_MAX;
+}
+
+
+void setup()
+{
+  Serial.begin(9600);
+
+  // Initialize LCD
+  lcd.init();
+  lcd.backlight();
+
+  lcd.setCursor(0, 0);
+  lcd.print("Footstep Energy");
+
+  lcd.setCursor(0, 1);
+  lcd.print("Initializing...");
+
+  delay(1500);
+
+  lcd.clear();
+
+  // Configure piezo sensor pins
+  for (byte i = 0; i < 6; i++)
+  {
+    pinMode(piezoPins[i], INPUT);
+  }
+}
+
+
+void loop()
+{
+  // Read sensor values
+  int peakSensorValue = readPeakSensor();
+
+  // Calculate average generated voltage
+  float voltage = readAverageVoltage();
+
+
+  // Footstep detection
+  if (peakSensorValue >= STEP_THRESHOLD &&
+      millis() - lastStepTime >= STEP_LOCKOUT)
+  {
+    stepCount++;
+
+    lastStepTime = millis();
+
+    Serial.print("Footstep detected | Steps = ");
+    Serial.println(stepCount);
+  }
+
+
+  // Display voltage on LCD
+  lcd.setCursor(0, 0);
+
+  lcd.print("Voltage: ");
+  lcd.print(voltage, 2);
+  lcd.print(" V   ");
+
+
+  // Display step count on LCD
+  lcd.setCursor(0, 1);
+
+  lcd.print("Steps: ");
+  lcd.print(stepCount);
+  lcd.print("       ");
+
+
+  // Display data on Serial Monitor
+  Serial.print("Average Voltage: ");
+  Serial.print(voltage, 2);
+
+  Serial.print(" V | Peak ADC: ");
+  Serial.print(peakSensorValue);
+
+  Serial.print(" | Steps: ");
+  Serial.println(stepCount);
+
+
+  delay(100);
+}
